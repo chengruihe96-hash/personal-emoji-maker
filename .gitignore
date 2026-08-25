@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Output
+emoji_output/
+emoji_output_*/
+*.zip
+preview_grid.png
+
+# Temp
+.uploads/
+.screenshots/
+data/

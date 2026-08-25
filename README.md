@@ -1,60 +1,72 @@
-# 私人定制表情包生成器
+# 私人定制表情包
 
-从1张正面自拍，结合用户职业身份和使用场景，生成个性化微信表情包（240x240 PNG），支持情绪变异与繁衍。
+一个跨平台、跨 Agent 环境使用的个人表情包 Skill：根据一张经授权的人像照片、聊天场景和语气，生成统一人物形象的静态表情包，并输出 240×240 PNG、网格预览图和 ZIP 压缩包。
 
-## 核心特性
+## 特点
 
-- **一张照片生成全套表情包**：只需上传1张正面自拍，自动提取面部特征
-- **身份场景驱动**：根据用户职业和使用场景，搜索真实口头禅和梗
-- **情绪变异**：讲一段经历，表情包的情绪随之演化
-- **情绪繁衍**：两个情绪融合，生出新的复合情绪
-- **情绪是唯一的基因**：面部特征DNA永远不变，只有情绪在变
+- 每套默认完整生成 20 张，覆盖常用反应和身份特色表达
+- 支持工作群、朋友聊天、家庭群、情侣聊天等场景
+- 保持整套图片的人物特征和画风一致
+- 支持中文文字叠加、文件压缩、网格预览和 ZIP 打包
+- 支持后续的情绪变异与情绪融合
+- 不绑定 TRAE、Codex、Claude Code 或某个固定图像模型
+
+## 运行条件
+
+- Python 3.9 或更高版本
+- Pillow 10 或更高版本
+- 能查看参考图片并生成或编辑图片的 Agent 环境
+
+安装脚本依赖：
+
+```bash
+python3 -m pip install -r requirements.txt
+```
 
 ## 项目结构
 
-```
-.
-├── SKILL.md              # Skill 完整定义与工作流
-├── scripts/
-│   ├── postprocess.py    # 后处理：裁剪、缩放、文字叠加、压缩
-│   └── package.py        # 打包：zip + 网格预览图
-└── README.md
-```
-
-## 使用方式
-
-这是一个 TRAE Skill，可在 TRAE Work 中直接调用。
-
-### 触发词
-
-"表情包"、"做表情"、"生成贴纸"、"emoji from photo"、"表情包生成"
-
-### 工作流
-
-```
-Step 1: 验证照片质量 → 硬性门槛
-Step 2: 收集用户身份+使用场景 → 硬性门槛
-Step 3: 网络搜索该身份/场景的高频词汇、口头禅、情绪
-Step 4: 生成20个主题
-Step 5: 分析人物面部特征
-Step 6: 逐张生成（Q版风格+面部特征+情绪动作+场景元素）
-Step 7: 后处理（缩放240+文字叠加+压缩）
-Step 8: 打包输出（zip + 网格预览图）
+```text
+personal-emoji-maker/
+├── SKILL.md
+├── README.md
+├── LICENSE
+├── requirements.txt
+└── scripts/
+    ├── postprocess.py
+    └── package.py
 ```
 
-### 进化模式
+## 后处理
 
-G0表情包生成完成后，可继续进化：
+```bash
+python3 scripts/postprocess.py \
+  --input raw.png \
+  --text "收到" \
+  --output final.png
+```
 
-- **变异**：用户讲一段经历 → AI分析情绪变化 → 生成新情绪的表情包
-- **繁衍**：用户选两张表情 → 情绪融合 → 生出复合情绪的新表情
+脚本会居中裁剪图片、缩放至 240×240、叠加白字黑描边，并检查文件大小。支持常见的 macOS、Windows 和 Linux 中文字体；也可以通过 `--font` 手动指定字体。
 
-## 技术栈
+## 打包
 
-- Python 3 + Pillow（后处理）
-- AI 图像生成（Seedream / 同类模型）
-- Q版chibi动漫风格
+把最终 PNG 放在单独目录后运行：
+
+```bash
+python3 scripts/package.py \
+  --input-dir ./emoji_output \
+  --output-dir ./emoji_output \
+  --expected-count 20
+```
+
+输出：
+
+- `sticker_pack.zip`
+- `preview_grid.png`
+
+## 隐私
+
+请只使用本人照片或已获得明确授权的人像。最终压缩包不应包含原始照片、临时文件或其他个人资料。
 
 ## License
 
-MIT
+[MIT](LICENSE)

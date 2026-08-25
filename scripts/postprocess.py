@@ -8,17 +8,24 @@
 import argparse
 import os
 import sys
+from typing import Optional
 
 try:
     from PIL import Image, ImageDraw, ImageFont
 except ImportError:
-    print("Pillow not installed. Installing...", file=sys.stderr)
-    import subprocess
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "Pillow", "--break-system-packages"])
-    from PIL import Image, ImageDraw, ImageFont
+    raise SystemExit(
+        "Pillow is required. Install it with: "
+        "python3 -m pip install -r requirements.txt"
+    )
 
-# 字体优先级：得意黑（活泼、适合表情包）-> Noto Sans CJK SC Bold -> 系统回退
+# 常见中文字体：macOS -> Windows -> Linux
 FONT_CANDIDATES = [
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/System/Library/Fonts/Supplemental/Songti.ttc",
+    "/Library/Fonts/Arial Unicode.ttf",
+    "C:/Windows/Fonts/msyhbd.ttc",
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
     "/usr/share/fonts/opentype/smiley-sans/SmileySans-Oblique.otf",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc",
     "/usr/share/fonts/opentype/noto-cjk-otf/NotoSansCJKtc-Bold.otf",
@@ -34,9 +41,14 @@ TEXT_STROKE_WIDTH = 2                 # 描边宽度（240px尺度下）
 TEXT_Y_RATIO = 0.72                   # 文字Y位置占图片高度的比例（底部1/3区域）
 
 
-def load_font(size: int) -> ImageFont.FreeTypeFont:
-    """按优先级加载字体，全部失败则用默认字体"""
-    for path in FONT_CANDIDATES:
+def load_font(
+    size: int, font_path: Optional[str] = None, require_unicode: bool = False
+):
+    """加载显式指定或系统常见字体，避免中文静默输出为方框。"""
+    candidates = [font_path] if font_path else FONT_CANDIDATES
+    for path in candidates:
+        if not path:
+            continue
         if os.path.exists(path):
             try:
                 # .ttc 文件可能需要指定 index=0
@@ -45,7 +57,13 @@ def load_font(size: int) -> ImageFont.FreeTypeFont:
                 return ImageFont.truetype(path, size=size)
             except Exception:
                 continue
-    print("Warning: No CJK font found, using default", file=sys.stderr)
+    if font_path:
+        raise RuntimeError(f"Unable to load font: {font_path}")
+    if require_unicode:
+        raise RuntimeError(
+            "No compatible CJK font found. Use --font with a Chinese font file."
+        )
+    print("Warning: No compatible system font found, using Pillow default", file=sys.stderr)
     return ImageFont.load_default()
 
 
@@ -62,14 +80,17 @@ def resize_to_square(img: Image.Image, target: int = OUTPUT_SIZE) -> Image.Image
     return cropped.resize((target, target), Image.LANCZOS)
 
 
-def draw_text_centered(img: Image.Image, text: str) -> Image.Image:
+def draw_text_centered(
+    img: Image.Image, text: str, font_path: Optional[str] = None
+) -> Image.Image:
     """在图片底部1/3区域居中绘制文字（白字黑描边）"""
     draw = ImageDraw.Draw(img)
     w, h = img.size
 
     # 自适应字号：根据文字长度和图片宽度
     base_size = int(h * 0.22)
-    font = load_font(base_size)
+    require_unicode = any(ord(char) > 127 for char in text)
+    font = load_font(base_size, font_path, require_unicode)
 
     # 测量文字宽度，自适应缩小
     for _ in range(5):
@@ -78,7 +99,7 @@ def draw_text_centered(img: Image.Image, text: str) -> Image.Image:
         if text_w <= w * 0.85:
             break
         base_size = int(base_size * 0.85)
-        font = load_font(base_size)
+        font = load_font(base_size, font_path, require_unicode)
 
     # 重新测量
     bbox = draw.textbbox((0, 0), text, font=font, stroke_width=TEXT_STROKE_WIDTH)
@@ -142,6 +163,7 @@ def main():
     parser.add_argument("--input", required=True, help="输入图片路径")
     parser.add_argument("--text", required=True, help="叠加文字（如：收到）")
     parser.add_argument("--output", required=True, help="输出图片路径")
+    parser.add_argument("--font", help="可选：显式指定中文字体文件")
     args = parser.parse_args()
 
     if not os.path.exists(args.input):
@@ -157,7 +179,11 @@ def main():
     print(f"Resized to {OUTPUT_SIZE}x{OUTPUT_SIZE}")
 
     # Step 2: 叠加文字
-    img = draw_text_centered(img, args.text)
+    try:
+        img = draw_text_centered(img, args.text, args.font)
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
     print(f"Text overlay: '{args.text}'")
 
     # Step 3: 压缩保存

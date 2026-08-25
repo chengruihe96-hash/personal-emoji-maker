@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
 """
 表情包打包脚本
-功能：将多张表情包PNG打包为zip + 生成2行3列网格预览图
-用法：python3 package.py --input-dir /workspace/emoji_output --output-dir /workspace/emoji_output
+功能：将多张表情包PNG打包为zip + 生成自适应网格预览图
+用法：python3 package.py --input-dir ./emoji_output --output-dir ./emoji_output --expected-count 20
 """
 
 import argparse
 import os
+import math
 import sys
 import zipfile
 
 try:
     from PIL import Image
 except ImportError:
-    print("Pillow not installed. Installing...", file=sys.stderr)
-    import subprocess
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "Pillow", "--break-system-packages"])
-    from PIL import Image
+    raise SystemExit(
+        "Pillow is required. Install it with: "
+        "python3 -m pip install -r requirements.txt"
+    )
 
 # 网格预览图参数
 CELL_SIZE = 240        # 每格240px（与表情包尺寸一致）
@@ -27,16 +28,8 @@ CELL_BG = (255, 255, 255, 255)  # 每格白底
 
 
 def compute_cols(n):
-    """根据图片数量自动计算列数，横向优先（列数>=行数）"""
-    if n <= 5:
-        return n
-    if n <= 10:
-        return 5
-    if n <= 20:
-        return 5  # 5列4行
-    if n <= 30:
-        return 6
-    return 8
+    """选择接近方形且横向优先的列数；20张为5列4行。"""
+    return max(1, math.ceil(math.sqrt(n)))
 
 
 def create_grid_preview(image_paths, output_path, cols=None):
@@ -59,17 +52,14 @@ def create_grid_preview(image_paths, output_path, cols=None):
             print(f"Warning: skip missing file {img_path}", file=sys.stderr)
             continue
 
-        img = Image.open(img_path)
-        if img.mode != "RGBA":
-            img = img.convert("RGBA")
+        with Image.open(img_path) as source:
+            img = source.convert("RGBA")
+            if img.size != (CELL_SIZE, CELL_SIZE):
+                img = img.resize((CELL_SIZE, CELL_SIZE), Image.LANCZOS)
 
-        # 贴到白底上（保证不透明）
-        cell = Image.new("RGBA", (CELL_SIZE, CELL_SIZE), CELL_BG)
-        # 居中粘贴
-        iw, ih = img.size
-        if iw != CELL_SIZE or ih != CELL_SIZE:
-            img = img.resize((CELL_SIZE, CELL_SIZE), Image.LANCZOS)
-        cell.paste(img, (0, 0), img if img.mode == "RGBA" else None)
+            # 贴到白底上，保证预览图不透明。
+            cell = Image.new("RGBA", (CELL_SIZE, CELL_SIZE), CELL_BG)
+            cell.paste(img, (0, 0), img)
 
         row = i // cols
         col = i % cols
@@ -103,6 +93,11 @@ def main():
     parser = argparse.ArgumentParser(description="表情包打包：zip + 网格预览图")
     parser.add_argument("--input-dir", required=True, help="表情包PNG所在目录")
     parser.add_argument("--output-dir", required=True, help="输出目录（zip和预览图存放位置）")
+    parser.add_argument(
+        "--expected-count",
+        type=int,
+        help="可选：要求PNG数量严格等于该值；本Skill完整套装使用20",
+    )
     args = parser.parse_args()
 
     if not os.path.isdir(args.input_dir):
@@ -115,11 +110,20 @@ def main():
     pngs = sorted(
         os.path.join(args.input_dir, f)
         for f in os.listdir(args.input_dir)
-        if f.endswith(".png") and f != "preview_grid.png"
+        if os.path.isfile(os.path.join(args.input_dir, f))
+        and f.lower().endswith(".png")
+        and f.lower() != "preview_grid.png"
     )
 
     if not pngs:
         print("No PNG files found in input directory!", file=sys.stderr)
+        sys.exit(1)
+
+    if args.expected_count is not None and len(pngs) != args.expected_count:
+        print(
+            f"Error: expected {args.expected_count} PNG files, found {len(pngs)}.",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     print(f"Found {len(pngs)} stickers:")
